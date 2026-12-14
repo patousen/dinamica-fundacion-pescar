@@ -1046,18 +1046,6 @@
     }
   }
 
-  function onStageWheel(evt) {
-    // Permitir zoom siempre que se esté viendo el juego (incluso tras revelar, útil)
-    if (state.phase === "match-summary" || state.phase === "all-done") return;
-    evt.preventDefault();
-    hideTooltips();
-    if (evt.deltaY < 0) {
-      zoomIn();
-    } else if (evt.deltaY > 0) {
-      zoomOut();
-    }
-  }
-
 
   // --------------------------------------------------
   // Confirmar / avanzar
@@ -1300,9 +1288,6 @@
     window.addEventListener("pointermove", onWindowMouseMove, { passive: false });
     window.addEventListener("pointerup", onWindowMouseUp);
     window.addEventListener("pointercancel", onWindowMouseUp);
-
-    // Wheel zoom on stage
-    dom.stage.addEventListener("wheel", onStageWheel, { passive: false });
 
     // Cerrar tooltips al click fuera
     document.addEventListener("click", onGlobalClick);
