@@ -1,0 +1,189 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; connect-src 'self' https://sezgmfbffqhkthecvnxy.supabase.co; img-src 'self' data:; style-src 'self' 'unsafe-inline';">
+  <title>Escala Argentina</title>
+  <meta name="description" content="Escala Argentina: un juego de estimación de escalas reales sobre monumentos, fauna y cosmos de Argentina.">
+  <link rel="icon" type="image/svg+xml" href="./assets/carnotaurusicon.svg">
+  <link rel="stylesheet" href="./css/styles.css">
+</head>
+<body>
+  <div class="page">
+    <header class="header">
+      <div class="header-top">
+        <div class="header-spacer" aria-hidden="true"></div>
+        <div class="title-row">
+          <h1 class="title">Escala Argentina</h1>
+          <button class="icon-btn" id="btn-help" type="button" aria-label="Cómo jugar" aria-haspopup="dialog" aria-controls="modal-rules">?</button>
+        </div>
+        <div class="header-actions">
+          <span class="mode-badge" id="mode-badge">Actividad Principal</span>
+          <button class="link-btn" id="btn-reset" type="button">Reiniciar</button>
+        </div>
+      </div>
+    </header>
+
+    <main class="main" id="main-content">
+      <section class="status-bar" aria-label="Progreso y puntaje">
+        <div class="status-left">
+          <p class="challenge-label" id="challenge-label">Desafío 1 de 5</p>
+          <div class="pills" id="pills" aria-label="Progreso de desafíos">
+            <span class="pill" data-pill="0"></span>
+            <span class="pill" data-pill="1"></span>
+            <span class="pill" data-pill="2"></span>
+            <span class="pill" data-pill="3"></span>
+            <span class="pill" data-pill="4"></span>
+          </div>
+        </div>
+        <div class="status-right">
+          <p class="score-label">Puntaje</p>
+          <p class="score-value"><span id="score-value">0</span><span class="score-max"> / 500</span></p>
+        </div>
+      </section>
+
+      <p class="prompt-title">Ajustá las siluetas a su escala real.</p>
+
+      <div class="narrow-notice" id="narrow-notice">
+        <p class="narrow-notice-text">Esta actividad está diseñada para pantallas de computadora. Si estás desde el celular, seguí la partida en la pantalla compartida.</p>
+      </div>
+
+      <div class="game-area" id="game-area">
+        <div class="stage" id="stage" aria-label="Escenario de comparación" role="img">
+          <div class="stage-grid" aria-hidden="true"></div>
+          <div class="ground-line" id="ground-line" aria-hidden="true"></div>
+          <div class="axis-guide axis-guide-vertical" id="axis-guide" aria-hidden="true">
+            <span class="axis-guide-label" id="axis-guide-label">altura</span>
+          </div>
+
+          <div class="zoom-controls" aria-label="Controles de zoom">
+            <button class="zoom-btn" id="btn-zoom-in" type="button" aria-label="Acercar">+</button>
+            <button class="zoom-btn" id="btn-zoom-out" type="button" aria-label="Alejar">&minus;</button>
+          </div>
+
+          <div class="silhouette ref-silhouette" id="ref-silhouette">
+            <div class="silhouette-shape" id="ref-shape"></div>
+            <div class="size-tag size-tag-ref" id="ref-tag"></div>
+          </div>
+
+          <div class="silhouette target-silhouette" id="target-silhouette">
+            <div class="silhouette-shape target-shape" id="target-shape"></div>
+            <div class="resize-handle" id="resize-handle" aria-label="Arrastrá para cambiar el tamaño" title="Arrastrá para ajustar el tamaño">
+              <span class="resize-handle-icon">&#x2922;</span>
+            </div>
+            <div class="grab-hint" id="grab-hint" aria-hidden="true"></div>
+            <div class="size-tag size-tag-target" id="target-tag"></div>
+          </div>
+
+          <div class="silhouette answer-silhouette" id="answer-silhouette" aria-hidden="true">
+            <div class="silhouette-shape answer-shape" id="answer-shape"></div>
+            <div class="size-tag size-tag-answer" id="answer-tag"></div>
+          </div>
+        </div>
+
+        <div class="stage-footer">
+          <div class="legend" id="legend">
+            <div class="legend-row">
+              <span class="legend-swatch legend-swatch-ref" aria-hidden="true"></span>
+              <button class="legend-name legend-name-ref" id="ref-name-btn" type="button" aria-expanded="false" aria-describedby="tooltip-ref">
+                <span id="ref-name-text">Referencia</span>
+              </button>
+              <span class="legend-meta" id="ref-meta">(Escala real — Altura)</span>
+              <span class="tooltip" id="tooltip-ref" role="tooltip"></span>
+            </div>
+            <div class="legend-row">
+              <span class="legend-swatch legend-swatch-target" aria-hidden="true"></span>
+              <button class="legend-name legend-name-target" id="target-name-btn" type="button" aria-expanded="false" aria-describedby="tooltip-target">
+                <span id="target-name-text">Objetivo</span>
+              </button>
+              <span class="legend-meta" id="target-meta">(Ajustá la altura)</span>
+              <span class="tooltip" id="tooltip-target" role="tooltip"></span>
+            </div>
+          </div>
+
+          <div class="action-area">
+            <button class="btn-primary" id="btn-confirm" type="button">Confirmar</button>
+          </div>
+        </div>
+
+        <div class="result-panel" id="result-panel" aria-live="polite">
+          <p class="result-score" id="result-score"></p>
+          <p class="result-measures" id="result-measures"></p>
+          <p class="result-fact" id="result-fact"></p>
+        </div>
+      </div>
+
+      <section class="summary-panel" id="summary-panel" hidden>
+        <p class="summary-kicker" id="summary-kicker" hidden></p>
+        <h2 class="summary-title" id="summary-title">Tu ojo para las escalas</h2>
+        <p class="summary-total" id="summary-total"></p>
+        <p class="summary-note" id="summary-note"></p>
+        <div class="summary-actions" id="summary-actions">
+          <button class="btn-primary btn-copy" id="btn-copy" type="button">📋 Copiar resultado</button>
+          <p class="copy-feedback" id="copy-feedback" aria-live="polite"></p>
+          <button class="btn-secondary" id="btn-bonus" type="button">Jugar Partida 2 (Bonus opcional) →</button>
+          <button class="btn-secondary" id="btn-restart-all" type="button" hidden>Volver a empezar</button>
+        </div>
+        <div class="summary-breakdown" id="summary-breakdown"></div><div class="leaderboard-box" id="leaderboard-box"><div class="leaderboard-header"><h3 class="leaderboard-title">🏆 Ranking en vivo</h3><button type="button" class="btn-refresh-lb" id="btn-refresh-lb">↻ Actualizar</button></div><p class="leaderboard-status" id="leaderboard-status">Cargando...</p><div class="leaderboard-table-wrap"><table class="leaderboard-table"><thead><tr><th class="lb-col-rank">Pos</th><th class="lb-col-name">Jugador</th><th class="lb-col-num">P1</th><th class="lb-col-num">Bonus</th><th class="lb-col-total">Total</th></tr></thead><tbody id="leaderboard-list"></tbody></table></div></div>
+      </section>
+
+      <div class="accordion" id="accordion">
+        <button class="accordion-toggle" id="accordion-toggle" type="button" aria-expanded="false" aria-controls="accordion-body">
+          <span class="accordion-plus" id="accordion-plus" aria-hidden="true">+</span>
+          <span class="accordion-headings">
+            <span class="accordion-label">ESCALA ARGENTINA</span>
+            <span class="accordion-title">Acerca de Escala Argentina: Monumentos, Ingeniería y Fauna</span>
+          </span>
+        </button>
+        <div class="accordion-body" id="accordion-body" hidden>
+          <p><strong>Escala Argentina</strong> es un juego de estimación visual inspirado en <em>Size It Up</em> . Tu objetivo es ajustar la silueta roja para que coincida con el tamaño real del objeto, comparándola con una referencia conocida.</p>
+          <p>La actividad recorre escalas argentinas y universales: monumentos porteños y rosarinos, fauna emblemática, dinosaurios hallados en la Patagonia y provincias argentinas. Cada ronda revela la medida real y un dato breve para poner en perspectiva las dimensiones.</p>
+        </div>
+      </div>
+    </main>
+
+    <footer class="site-footer">
+      <p>Hecho para aprender comparando escalas reales.</p>
+    </footer>
+  </div>
+
+  <div class="modal-overlay" id="modal-overlay" hidden>
+    <div class="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+      <div class="modal-header">
+        <h2 class="modal-title" id="modal-title">Cómo jugar</h2>
+        <button class="icon-btn modal-close" id="btn-modal-close" type="button" aria-label="Cerrar">×</button>
+      </div>
+      <div class="modal-body">
+        <ol class="rules-list">
+          <li>Observá la silueta <span class="inline-ref">azul</span> (referencia con su escala real) y la silueta <span class="inline-target">roja</span> (objetivo).</li>
+          <li>Arrastrá el tirador <strong>⤢</strong> de la silueta roja para agrandarla o achicarla. También podés moverla por el escenario.</li>
+          <li>Usá los botones <strong>+</strong> / <strong>−</strong> (o la rueda del mouse) para acercar o alejar la vista.</li>
+          <li>Cuando estés conforme, presioná <strong>Confirmar</strong> para ver la respuesta real y sumar puntos.</li>
+        </ol>
+        <p class="rules-note">Hay 5 desafíos por partida. La puntuación premia la precisión: mientras más cerca estés del tamaño real, más puntos ganás.</p>
+      </div>
+    </div>
+  </div>
+
+  <div class="player-modal-overlay" id="player-modal-overlay" hidden>
+    <div class="player-modal">
+      <span class="player-modal-kicker">FUNDACIÓN PESCAR · EN VIVO</span>
+      <h2 class="player-modal-title">¿Cómo te llamás?</h2>
+      <p class="player-modal-desc">Ingresá tu nombre o apodo antes de empezar (si lo dejás vacío, te asignamos uno aleatorio).</p>
+      <form id="player-name-form">
+        <input type="text" id="player-name-input" class="player-name-input" maxlength="24" placeholder="Ej: Leon S. Kennedy">
+        <div class="player-modal-actions" style="margin-top:12px">
+          <button type="submit" class="btn-primary player-btn-save">Guardar y jugar</button>
+          <button type="button" class="btn-player-skip" id="btn-player-skip">Entrar con nombre aleatorio</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <script src="./js/data.js"></script>
+  <script src="./js/leaderboard.js"></script>
+  <script src="./js/game.js"></script>
+</body>
+</html>
+
