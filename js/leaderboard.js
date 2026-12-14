@@ -4,6 +4,7 @@
   var SUPABASE_URL = "https://sezgmfbffqhkthecvnxy.supabase.co";
   var API_KEY = "sb_publishable_0lwsffFqwabn7HA0iE9Qeg_H0hVb5py";
   var ENDPOINT = SUPABASE_URL + "/rest/v1/leaderboard";
+  var FUNCTION_ENDPOINT = SUPABASE_URL + "/functions/v1/submit-score";
   var NAME_KEY = "escala_name_v1";
   var ID_KEY = "escala_id_v1";
   var SIG_KEY = "escala_sig_v1";
@@ -122,69 +123,39 @@
       name = randomName();
       setPlayerName(name);
     }
-    p1 = Math.max(0, Math.min(500, Math.round(+p1 || 0)));
-    p2 = Math.max(0, Math.min(500, Math.round(+p2 || 0)));
 
+    var safeName = (name || "").replace(/\s+/g, " ").trim().slice(0, 24) || randomName();
+    if (safeName.length < 2) safeName = randomName();
+    var safeP1 = Math.max(0, Math.min(500, Math.round(Number(p1) || 0)));
+    var safeP2 = Math.max(0, Math.min(500, Math.round(Number(p2) || 0)));
     var playerId = getOrCreatePlayerId();
-    var encodedId = encodeURIComponent(playerId);
-    var recordUrl = ENDPOINT + "?id=eq." + encodedId;
+    var signature = safeName + "|" + safeP1 + "|" + safeP2;
 
-    return fetch(
-      recordUrl + "&select=id,part1_score,part2_score,total_score",
-      { headers: headers() }
-    ).then(function (response) {
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      return response.json();
-    }).then(function (rows) {
-      var existing = rows && rows[0];
-
-      if (!existing) {
-        var safeName = (name || "").replace(/\s+/g, " ").trim().slice(0, 24) || randomName();
-        if (safeName.length < 2) safeName = randomName();
-        var safeP1 = Math.max(0, Math.min(500, Math.round(Number(p1) || 0)));
-        var safeP2 = Math.max(0, Math.min(500, Math.round(Number(p2) || 0)));
-        var payload = {
-          id: playerId,
-          player_name: safeName,
-          part1_score: safeP1,
-          part2_score: safeP2
-        };
-
-        return fetch(ENDPOINT, {
-          method: "POST",
-          headers: headers({ Prefer: "return=representation" }),
-          body: JSON.stringify(payload)
-        }).then(async function (response) {
-          if (!response.ok) {
-            var errorText = await response.text();
-            console.error("Leaderboard POST failed:", response.status, errorText);
-            throw new Error("HTTP " + response.status);
-          }
-          return response;
-        });
+    try {
+      if (localStorage.getItem(SIG_KEY) === signature) {
+        return Promise.resolve();
       }
+    } catch (e) {}
 
-      var existingP1 = Math.max(0, Math.min(500, Math.round(Number(existing.part1_score) || 0)));
-      var existingP2 = Math.max(0, Math.min(500, Math.round(Number(existing.part2_score) || 0)));
-      var newP1 = Math.max(0, Math.min(500, Math.round(Number(p1) || 0)));
-      var newP2 = Math.max(0, Math.min(500, Math.round(Number(p2) || 0)));
-      var nextPart1 = Math.max(existingP1, newP1);
-      var nextPart2 = Math.max(existingP2, newP2);
-      var safePatchName = (name || "").replace(/\s+/g, " ").trim().slice(0, 24) || randomName();
-      if (safePatchName.length < 2) safePatchName = randomName();
-      return fetch(recordUrl, {
-        method: "PATCH",
-        headers: headers({ Prefer: "return=representation" }),
-        body: JSON.stringify({
-          player_name: safePatchName,
-          part1_score: nextPart1,
-          part2_score: nextPart2
-        })
-      });
-    }).then(function (response) {
-      if (!response.ok) throw new Error("HTTP " + response.status);
+    return fetch(FUNCTION_ENDPOINT, {
+      method: "POST",
+      headers: headers(),
+      body: JSON.stringify({
+        id: playerId,
+        player_name: safeName,
+        part1_score: safeP1,
+        part2_score: safeP2
+      })
+    }).then(async function (response) {
+      if (!response.ok) {
+        var errorText = await response.text();
+        console.error("Leaderboard submit failed:", response.status, errorText);
+        throw new Error("HTTP " + response.status);
+      }
+      return response.json().catch(function () { return null; });
+    }).then(function () {
       try {
-        localStorage.setItem(SIG_KEY, name + "|" + p1 + "|" + p2);
+        localStorage.setItem(SIG_KEY, signature);
       } catch (e) {}
     });
   }
