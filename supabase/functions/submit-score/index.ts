@@ -65,16 +65,18 @@ Deno.serve(async (req) => {
 
     const supabase = createClient(supabaseUrl, serviceRoleKey);
 
-    const { data: existing, error: selectError } = await supabase
+    const { data: existingRows, error: selectError } = await supabase
       .from("leaderboard")
-      .select("id, part1_score, part2_score")
+      .select("id,player_name,part1_score,part2_score,total_score")
       .eq("id", id)
-      .maybeSingle();
+      .limit(1);
 
     if (selectError) {
       console.error("submit-score select error:", selectError);
       return json({ error: "No se pudo leer el puntaje" }, 500);
     }
+
+    const existing = Array.isArray(existingRows) ? existingRows[0] : null;
 
     if (!existing) {
       const { error: insertError } = await supabase

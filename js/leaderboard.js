@@ -4,7 +4,7 @@
   var SUPABASE_URL = "https://sezgmfbffqhkthecvnxy.supabase.co";
   var API_KEY = "sb_publishable_0lwsffFqwabn7HA0iE9Qeg_H0hVb5py";
   var ENDPOINT = SUPABASE_URL + "/rest/v1/leaderboard";
-  var FUNCTION_ENDPOINT = SUPABASE_URL + "/functions/v1/submit-score";
+  var ARCHIVE_URL = "./data/leaderboard-archive.json";
   var NAME_KEY = "escala_name_v1";
   var ID_KEY = "escala_id_v1";
   var SIG_KEY = "escala_sig_v1";
@@ -13,6 +13,9 @@
     "Carpincho", "Hornero", "Cóndor", "Yaguareté", "Puma", "Guanaco",
     "Pingüino", "Ballena", "Tero", "Zorro", "Flamenco", "Ñandú"
   ];
+
+  var lastRows = [];
+  var lastHighlightName = "";
 
   function randomName() {
     var animal = ANIMALS[Math.floor(Math.random() * ANIMALS.length)];
@@ -117,98 +120,227 @@
     if (status) status.textContent = message;
   }
 
-  function saveScore(p1, p2) {
-    var name = getPlayerName();
-    if (name.length < 2) {
-      name = randomName();
-      setPlayerName(name);
-    }
+  function normalizeName(value) {
+    return (value || "")
+      .toString()
+      .normalize("NFD")
+      .replace(/[\u0300-\u036f]/g, "")
+      .toLowerCase()
+      .replace(/\s+/g, " ")
+      .trim();
+  }
 
-    var safeName = (name || "").replace(/\s+/g, " ").trim().slice(0, 24) || randomName();
-    if (safeName.length < 2) safeName = randomName();
-    var safeP1 = Math.max(0, Math.min(500, Math.round(Number(p1) || 0)));
-    var safeP2 = Math.max(0, Math.min(500, Math.round(Number(p2) || 0)));
-    var playerId = getOrCreatePlayerId();
-    var signature = safeName + "|" + safeP1 + "|" + safeP2;
+  function toNumber(value) {
+    var n = Number(value);
+    return Number.isFinite(n) ? n : 0;
+  }
 
-    try {
-      if (localStorage.getItem(SIG_KEY) === signature) {
-        return Promise.resolve();
-      }
-    } catch (e) {}
-
-    return fetch(FUNCTION_ENDPOINT, {
-      method: "POST",
-      headers: headers(),
-      body: JSON.stringify({
-        id: playerId,
-        player_name: safeName,
-        part1_score: safeP1,
-        part2_score: safeP2
-      })
-    }).then(async function (response) {
-      if (!response.ok) {
-        var errorText = await response.text();
-        console.error("Leaderboard submit failed:", response.status, errorText);
-        throw new Error("HTTP " + response.status);
-      }
-      return response.json().catch(function () { return null; });
-    }).then(function () {
-      try {
-        localStorage.setItem(SIG_KEY, signature);
-      } catch (e) {}
+  function sortRows(rows) {
+    return rows.slice().sort(function (a, b) {
+      var scoreDiff = toNumber(b.total_score) - toNumber(a.total_score);
+      if (scoreDiff !== 0) return scoreDiff;
+      var aDate = Date.parse(a.created_at || "") || 0;
+      var bDate = Date.parse(b.created_at || "") || 0;
+      if (aDate !== bDate) return aDate - bDate;
+      return normalizeName(a.player_name).localeCompare(normalizeName(b.player_name));
     });
   }
 
-  function renderRows(rows) {
+  function loadRows() {
+    // Fuente principal: archivo local congelado (no depende de Supabase).
+    return fetch(ARCHIVE_URL, { cache: "no-store" })
+      .then(function (response) {
+        if (!response.ok) throw new Error("HTTP " + response.status);
+        return response.json();
+      })
+      .then(function (rows) {
+        if (!Array.isArray(rows)) throw new Error("Formato inválido");
+        return sortRows(rows);
+      })
+      .catch(function () {
+        // Fallback opcional si el archivo local no está disponible.
+        return fetch(
+          ENDPOINT + "?select=id,player_name,part1_score,part2_score,total_score,created_at&order=total_score.desc,created_at.asc",
+          { headers: headers() }
+        ).then(function (response) {
+          if (!response.ok) throw new Error("HTTP " + response.status);
+          return response.json();
+        }).then(function (rows) {
+          return sortRows(Array.isArray(rows) ? rows : []);
+        });
+      });
+  }
+
+  function findMatch(rows, myId, searchName) {
+    var i;
+    if (myId) {
+      for (i = 0; i < rows.length; i++) {
+        if (rows[i] && rows[i].id === myId) {
+          return { row: rows[i], index: i, source: "id" };
+        }
+      }
+    }
+
+    var needle = normalizeName(searchName);
+    if (!needle) return null;
+
+    // Coincidencia exacta (normalizada) primero.
+    for (i = 0; i < rows.length; i++) {
+      if (normalizeName(rows[i].player_name) === needle) {
+        return { row: rows[i], index: i, source: "name" };
+      }
+    }
+    // Luego coincidencia parcial.
+    for (i = 0; i < rows.length; i++) {
+      var hay = normalizeName(rows[i].player_name);
+      if (hay.indexOf(needle) !== -1 || needle.indexOf(hay) !== -1) {
+        return { row: rows[i], index: i, source: "name" };
+      }
+    }
+    return null;
+  }
+
+  function renderMyPos(rows, myId, searchName) {
+    var posEl = document.getElementById("lb-mypos-pos");
+    var ofEl = document.getElementById("lb-mypos-of");
+    var metaEl = document.getElementById("lb-mypos-meta");
+    if (!posEl || !ofEl || !metaEl) return null;
+
+    var total = rows.length;
+    ofEl.textContent = "de " + total;
+
+    var match = findMatch(rows, myId, searchName);
+    if (match) {
+      var rank = match.index + 1;
+      var row = match.row;
+      posEl.textContent = "#" + rank;
+      var pts = toNumber(row.total_score);
+      var detail = "<strong>" + escapeHtml(row.player_name) + "</strong> — " + pts + " pts";
+      if (match.source === "id") {
+        metaEl.innerHTML = detail + " <span style=\"color:#94a3b8\">(tu resultado en este dispositivo)</span>";
+      } else {
+        metaEl.innerHTML = detail + " <span style=\"color:#94a3b8\">(encontrado por nombre)</span>";
+      }
+      return match;
+    }
+
+    posEl.textContent = "—";
+    if (searchName && normalizeName(searchName)) {
+      metaEl.innerHTML = "No encontramos <strong>" + escapeHtml(searchName) + "</strong> en el ranking final. Probá con otro nombre.";
+    } else if (myId) {
+      metaEl.textContent = "No encontramos tu ID en este dispositivo dentro del ranking final. Buscá tu nombre para ver tu puesto.";
+    } else {
+      metaEl.textContent = "Si jugaste en este dispositivo, tu posición aparece automáticamente. Si no, buscá tu nombre.";
+    }
+    return null;
+  }
+
+  function escapeHtml(str) {
+    return String(str == null ? "" : str)
+      .replace(/&/g, "&amp;")
+      .replace(/</g, "&lt;")
+      .replace(/>/g, "&gt;")
+      .replace(/"/g, "&quot;")
+      .replace(/'/g, "&#39;");
+  }
+
+  function renderRows(rows, highlightMatch) {
     var tbody = document.getElementById("leaderboard-list");
     if (!tbody) return;
     tbody.innerHTML = "";
+
     if (!rows || !rows.length) {
-      renderStatus("Todavía no hay puntajes. ¡Sé el primero!");
+      renderStatus("No hay datos del ranking final disponibles.");
       return;
     }
-    renderStatus("Top " + rows.length + " en vivo");
+
+    renderStatus("Ranking final: " + rows.length + " participantes");
+
     var myId = getPlayerId();
+    var highlightId = highlightMatch && highlightMatch.row ? highlightMatch.row.id : null;
+
     rows.forEach(function (row, index) {
       var tr = document.createElement("tr");
       var isMe = !!myId && row.id === myId;
+      var isFound = !!highlightId && row.id === highlightId && !isMe;
       if (isMe) tr.className = "lb-row-me";
+      else if (isFound) tr.className = "lb-row-found";
+
       var rank = index === 0 ? "🥇" : index === 1 ? "🥈" : index === 2 ? "🥉" : "#" + (index + 1);
+      var total = toNumber(row.total_score);
+      var p1 = toNumber(row.part1_score);
+      var p2 = toNumber(row.part2_score);
+
       tr.innerHTML =
         '<td class="lb-col-rank">' + rank + "</td>" +
         '<td class="lb-col-name"></td>' +
-        '<td class="lb-col-num">' + row.part1_score + "</td>" +
-        '<td class="lb-col-num">' + (row.part2_score > 0 ? "+" + row.part2_score : "—") + "</td>" +
-        '<td class="lb-col-total">' + row.total_score + " pts</td>";
-      tr.children[1].textContent = row.player_name + (isMe ? " (Vos)" : "");
+        '<td class="lb-col-num">' + p1 + "</td>" +
+        '<td class="lb-col-num">' + (p2 > 0 ? "+" + p2 : "—") + "</td>" +
+        '<td class="lb-col-total">' + total + " pts</td>";
+
+      var label = (row.player_name || "Sin nombre");
+      if (isMe) label += " (Vos)";
+      else if (isFound) label += " (Tu búsqueda)";
+      tr.children[1].textContent = label;
       tbody.appendChild(tr);
     });
   }
 
-  function syncAndRender(p1, p2) {
-    renderStatus("Sincronizando ranking...");
-    var save = typeof p1 === "number"
-      ? saveScore(p1, p2 || 0).catch(function () {})
-      : Promise.resolve();
-    return save.then(function () {
-      return fetch(
-        ENDPOINT + "?select=id,player_name,part1_score,part2_score,total_score&order=total_score.desc,created_at.asc&limit=15",
-        { headers: headers() }
-      );
-    }).then(function (response) {
-      if (!response.ok) throw new Error("HTTP " + response.status);
-      return response.json();
-    }).then(renderRows).catch(function () {
-      renderStatus("Sin conexión al ranking en vivo.");
+  function scrollToMatch(match) {
+    if (!match || !match.row) return;
+    var tbody = document.getElementById("leaderboard-list");
+    if (!tbody) return;
+    var row = tbody.children[match.index];
+    if (row && typeof row.scrollIntoView === "function") {
+      row.scrollIntoView({ block: "center", behavior: "smooth" });
+    }
+  }
+
+  function syncAndRender() {
+    // Resultados congelados: no se envían puntajes nuevos a Supabase.
+    renderStatus("Cargando ranking final...");
+    return loadRows().then(function (rows) {
+      lastRows = rows;
+      var myId = getPlayerId();
+      var storedName = getPlayerName();
+      var searchName = lastHighlightName || (!myId ? storedName : "");
+      var match = renderMyPos(rows, myId, searchName);
+      renderRows(rows, match);
+      return rows;
+    }).catch(function () {
+      renderStatus("No se pudo cargar el ranking final.");
+      var posEl = document.getElementById("lb-mypos-pos");
+      var metaEl = document.getElementById("lb-mypos-meta");
+      if (posEl) posEl.textContent = "—";
+      if (metaEl) metaEl.textContent = "No se pudo cargar el archivo de resultados.";
     });
   }
 
   function resetSubmissionTracking() {
-    // Conserva ID y nombre para que el próximo envío actualice la misma fila.
+    // Conservado por compatibilidad; los resultados están congelados.
     try {
       localStorage.removeItem(SIG_KEY);
     } catch (e) {}
+  }
+
+  function handleSearch() {
+    var input = document.getElementById("lb-search-input");
+    if (!input) return;
+    var value = (input.value || "").replace(/\s+/g, " ").trim().slice(0, 40);
+    lastHighlightName = value;
+    if (!lastRows.length) {
+      syncAndRender().then(function () {
+        if (lastHighlightName) {
+          var match = renderMyPos(lastRows, getPlayerId(), lastHighlightName);
+          renderRows(lastRows, match);
+          scrollToMatch(match);
+        }
+      });
+      return;
+    }
+    var match = renderMyPos(lastRows, getPlayerId(), lastHighlightName);
+    renderRows(lastRows, match);
+    scrollToMatch(match);
   }
 
   document.addEventListener("DOMContentLoaded", function () {
@@ -241,7 +373,26 @@
       refresh.addEventListener("click", function () { syncAndRender(); });
     }
 
-    if (!getPlayerName()) openPlayerModal();
+    var searchBtn = document.getElementById("btn-lb-search");
+    if (searchBtn) {
+      searchBtn.addEventListener("click", handleSearch);
+    }
+    var searchInput = document.getElementById("lb-search-input");
+    if (searchInput) {
+      // Prefill con nombre guardado para ayudar en otro dispositivo (si lo reescribe) / misma sesión.
+      var stored = getPlayerName();
+      if (stored) searchInput.value = stored;
+      searchInput.addEventListener("keydown", function (event) {
+        if (event.key === "Enter") {
+          event.preventDefault();
+          handleSearch();
+        }
+      });
+    }
+
+    // Resultados congelados: no forzamos modal de nombre.
+    // Cargar ranking final al inicio.
+    syncAndRender();
   });
 
   window.EscalaLeaderboard = {

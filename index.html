@@ -125,7 +125,32 @@
           <button class="btn-secondary" id="btn-bonus" type="button">Jugar Partida 2 (Bonus opcional) →</button>
           <button class="btn-secondary" id="btn-restart-all" type="button" hidden>Volver a empezar</button>
         </div>
-        <div class="summary-breakdown" id="summary-breakdown"></div><div class="leaderboard-box" id="leaderboard-box"><div class="leaderboard-header"><h3 class="leaderboard-title">🏆 Ranking en vivo</h3><button type="button" class="btn-refresh-lb" id="btn-refresh-lb">↻ Actualizar</button></div><p class="leaderboard-status" id="leaderboard-status">Cargando...</p><div class="leaderboard-table-wrap"><table class="leaderboard-table"><thead><tr><th class="lb-col-rank">Pos</th><th class="lb-col-name">Jugador</th><th class="lb-col-num">P1</th><th class="lb-col-num">Bonus</th><th class="lb-col-total">Total</th></tr></thead><tbody id="leaderboard-list"></tbody></table></div></div>
+        <div class="summary-breakdown" id="summary-breakdown"></div><div class="leaderboard-box" id="leaderboard-box">
+          <div class="leaderboard-header">
+            <h3 class="leaderboard-title">🏆 Ranking final</h3>
+            <button type="button" class="btn-refresh-lb" id="btn-refresh-lb">↻ Actualizar</button>
+          </div>
+          <p class="leaderboard-note" id="leaderboard-note">Resultados finales de la dinámica — 15/12/2026</p>
+          <div class="lb-mypos" id="lb-mypos" aria-live="polite">
+            <div class="lb-mypos-label">Tu posición</div>
+            <div class="lb-mypos-main"><span class="lb-mypos-pos" id="lb-mypos-pos">—</span><span class="lb-mypos-of" id="lb-mypos-of">de 33</span></div>
+            <div class="lb-mypos-meta" id="lb-mypos-meta">Si jugaste en este dispositivo, tu posición aparece automáticamente.</div>
+          </div>
+          <div class="lb-search-wrap">
+            <label class="lb-search-label" for="lb-search-input">¿Entraste desde otro dispositivo? Buscá tu nombre</label>
+            <div class="lb-search-row">
+              <input id="lb-search-input" class="lb-search-input" type="text" maxlength="40" placeholder="Escribí tu nombre..." autocomplete="off" />
+              <button type="button" class="btn-refresh-lb lb-search-btn" id="btn-lb-search">Ver mi puesto</button>
+            </div>
+          </div>
+          <p class="leaderboard-status" id="leaderboard-status">Cargando...</p>
+          <div class="leaderboard-table-wrap lb-table-scroll">
+            <table class="leaderboard-table">
+              <thead><tr><th class="lb-col-rank">Pos</th><th class="lb-col-name">Jugador</th><th class="lb-col-num">P1</th><th class="lb-col-num">Bonus</th><th class="lb-col-total">Total</th></tr></thead>
+              <tbody id="leaderboard-list"></tbody>
+            </table>
+          </div>
+        </div>
       </section>
 
       <div class="accordion" id="accordion">
